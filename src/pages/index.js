@@ -1,52 +1,78 @@
 import Head from "next/head";
 import { useState } from "react";
 import styles from "@/styles/Home.module.css";
-
+import { getBestProducts } from "@/Actions/Controllers/ProductsController";
+import Link from "next/link";
+import Image from "next/image";
 export default function Home() {
-  const [searchQuery, setSearchQuery] = useState("");
+  const [name, setname] = useState("");
+  const [specifications, setspecifications] = useState("");
+  const [lowerPrice, setlowerPrice] = useState("");
+  const [upperPrice, setupperPrice] = useState("");
+  const [recommendation, setrecommendation] = useState("");
+  const [recommendedlink, setrecommendedlink] = useState("");
+  const [failedPlatforms, setFailedPlatforms] = useState([]);
+
   const [searchResults, setSearchResults] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [selectedPlatforms, setSelectedPlatforms] = useState({
     amazon: true,
     flipkart: true,
-    myntra: false,
-    // snapdeal: false,
+    myntra: true,
   });
 
   const handleSearch = async (e) => {
     e.preventDefault();
-    if (!searchQuery.trim()) return;
+    if (!name.trim() && !specifications.trim()) return;
+    console.log(name, specifications, lowerPrice, upperPrice);
+    try {
+      setIsLoading(true);
+      // Pass formData to your API call
+      const response = await getBestProducts({
+        name,
+        specifications,
+        selectedPlatforms,
+        lowerPrice,
+        upperPrice,
+      });
+      console.log("Response from getBestProducts:", response);
 
-    setIsLoading(true);
-    // Simulate API call - replace with actual scraping logic
-    setTimeout(() => {
       const mockResults = [
         {
           id: 1,
           platform: "Amazon",
-          title: `${searchQuery} - Premium Quality`,
-          price: "₹2,999",
-          originalPrice: "₹3,999",
+          name: `${name} - Premium Quality`,
+          price: 2999,
+          originalPrice: 3999,
+          discount: "25% off",
           rating: 4.5,
-          reviews: 1250,
+          totalReviews: 1250,
           image: "/placeholder-product.jpg",
-          url: "#",
+          link: "#",
         },
         {
           id: 2,
           platform: "Flipkart",
-          title: `${searchQuery} - Best Seller`,
-          price: "₹2,799",
-          originalPrice: "₹3,799",
+          name: `${name} - Best Seller`,
+          price: 2799,
+          originalPrice: 3799,
+          discount: "26% off",
           rating: 4.3,
-          reviews: 890,
+          totalReviews: 890,
           image: "/placeholder-product.jpg",
-          url: "#",
+          link: "#",
         },
       ];
-      setSearchResults(mockResults);
+
+      setSearchResults(response.data.data.bestProducts || mockResults);
+      setrecommendation(response.data.data.finalRecommendation);
+      setrecommendedlink(response.data.data.finalRecommendatedLink);
+      setFailedPlatforms(response.data.failedPlatforms);
+    } catch (e) {
+      console.error("Error fetching products:", e);
+    } finally {
       setIsLoading(false);
-    }, 2000);
+    }
   };
 
   const togglePlatform = (platform) => {
@@ -59,7 +85,7 @@ export default function Home() {
   return (
     <>
       <Head>
-        <title>ScrapDash - Product Price Comparison</title>
+        <title>PriceHop - Product Price & Review Comparison</title>
         <meta
           name="description"
           content="Compare prices across multiple e-commerce platforms"
@@ -79,18 +105,52 @@ export default function Home() {
           <section className={styles.searchSection}>
             <form onSubmit={handleSearch} className={styles.searchForm}>
               <div className={styles.searchInputGroup}>
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search for products..."
-                  className={styles.searchInput}
-                  disabled={isLoading}
-                />
+                <div className={styles.inputGroup}>
+                  <div className={styles.inputItems}>
+                    <input
+                      type="text"
+                      value={name}
+                      onChange={(e) => setname(e.target.value)}
+                      placeholder="Product Name"
+                      className={styles.searchInput}
+                      disabled={isLoading}
+                    />
+
+                    <input
+                      type="text"
+                      value={specifications}
+                      onChange={(e) => setspecifications(e.target.value)}
+                      placeholder="Specifications"
+                      className={styles.searchInput}
+                      disabled={isLoading}
+                    />
+                  </div>
+
+                  <div className={styles.inputItems}>
+                    <input
+                      type="text"
+                      value={lowerPrice}
+                      onChange={(e) => setlowerPrice(e.target.value)}
+                      placeholder="Min price"
+                      className={styles.searchInput}
+                      disabled={isLoading}
+                    />
+
+                    <input
+                      type="text"
+                      value={upperPrice}
+                      onChange={(e) => setupperPrice(e.target.value)}
+                      placeholder="Max price"
+                      className={styles.searchInput}
+                      disabled={isLoading}
+                    />
+                  </div>
+                </div>
+
                 <button
                   type="submit"
                   className={styles.searchButton}
-                  disabled={isLoading || !searchQuery.trim()}
+                  disabled={isLoading || (!name.trim() && !specifications.trim)}
                 >
                   {isLoading ? "Searching..." : "Search"}
                 </button>
@@ -118,6 +178,17 @@ export default function Home() {
                 )}
               </div>
             </div>
+
+            {failedPlatforms.length > 0 && (
+              <div className={styles.errorContainer}>
+                <h4>⚠️ Some platforms couldn’t be fetched:</h4>
+                  {failedPlatforms.map((platform, i) => (
+                    <p key={i}>
+                      <strong>{platform}</strong>
+                    </p>
+                  ))}
+              </div>
+            )}
           </section>
 
           {/* Loading State */}
@@ -128,46 +199,71 @@ export default function Home() {
             </div>
           )}
 
+          {/*AI-RECOMMENDATION*/}
+          {recommendation?.length > 0 && !isLoading && (
+            <section className={styles.recommendation}>
+              <p className={styles.rec}>Recommendation</p>
+              <p>{recommendation}</p>
+              <Link href={recommendedlink} target="_blank">
+                <button className={styles.recbtn}>View Product</button>
+              </Link>
+            </section>
+          )}
+
           {/* Results Section */}
-          {searchResults.length > 0 && !isLoading && (
+          {searchResults?.length > 0 && !isLoading && (
             <section className={styles.resultsSection}>
               <h2 className={styles.resultsTitle}>
-                Results for &quot;{searchQuery}&quot; ({searchResults.length}{" "}
-                found)
+                Results for &quot;{name}&quot; ({searchResults.length} found)
               </h2>
 
               <div className={styles.resultsGrid}>
-                {searchResults.map((product) => (
-                  <div key={product.id} className={styles.productCard}>
+                {searchResults.map((product, index) => (
+                  <div key={index} className={styles.productCard}>
                     <div className={styles.platformBadge}>
                       {product.platform}
                     </div>
 
                     <div className={styles.productImage}>
-                      <div className={styles.imagePlaceholder}>📦</div>
+                      <Image
+                        src={product.image}
+                        alt={product.name}
+                        width={100}
+                        height={100}
+                      />
                     </div>
 
                     <div className={styles.productInfo}>
-                      <h3 className={styles.productTitle}>{product.title}</h3>
+                      <h3 className={styles.productTitle}>{product.name}</h3>
 
                       <div className={styles.priceSection}>
-                        <span className={styles.currentPrice}>
-                          {product.price}
-                        </span>
-                        <span className={styles.originalPrice}>
-                          {product.originalPrice}
-                        </span>
-                        <span className={styles.discount}>
-                          {Math.round(
-                            (1 -
-                              parseInt(product.price.replace(/[^0-9]/g, "")) /
-                                parseInt(
-                                  product.originalPrice.replace(/[^0-9]/g, "")
-                                )) *
-                              100
-                          )}
-                          % off
-                        </span>
+                        {product.price !== 0 && product.originalPrice !== 0 ? (
+                          <>
+                            <span className={styles.currentPrice}>
+                              ₹{product.price}
+                            </span>
+                            <span className={styles.originalPrice}>
+                              ₹{product.originalPrice}
+                            </span>
+                            {product.discount && (
+                              <span className={styles.discount}>
+                                {product.discount}
+                              </span>
+                            )}
+                          </>
+                        ) : product.price !== 0 ? (
+                          <span className={styles.currentPrice}>
+                            ₹{product.price}
+                          </span>
+                        ) : product.originalPrice !== 0 ? (
+                          <span className={styles.originalPrice}>
+                            ₹{product.originalPrice}
+                          </span>
+                        ) : (
+                          <span className={styles.currentPrice}>
+                            Coming soon..
+                          </span>
+                        )}
                       </div>
 
                       <div className={styles.ratingSection}>
@@ -175,13 +271,15 @@ export default function Home() {
                           ⭐ {product.rating}
                         </span>
                         <span className={styles.reviews}>
-                          ({product.reviews} reviews)
+                          ({product.totalReviews} reviews)
                         </span>
                       </div>
 
-                      <button className={styles.viewButton}>
-                        View on {product.platform}
-                      </button>
+                      <Link href={product.link} target="_blank">
+                        <button className={styles.viewButton}>
+                          View on {product.platform}
+                        </button>
+                      </Link>
                     </div>
                   </div>
                 ))}
@@ -190,14 +288,14 @@ export default function Home() {
           )}
 
           {/* Empty State */}
-          {searchResults.length === 0 && !isLoading && searchQuery && (
+          {/* {searchResults?.length === 0 && !isLoading && name && (
             <div className={styles.emptyState}>
               <p>
-                No results found for &quot;{searchQuery}&quot;. Try a different
+                No results found for &quot;{name}&quot;. Try a different
                 search term.
               </p>
             </div>
-          )}
+          )} */}
         </main>
       </div>
     </>
